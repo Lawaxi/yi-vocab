@@ -1,0 +1,288 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const MODES = {
+    1: '给彝语写读音',
+    2: '给彝语和读音选意思',
+    3: '给读音写彝语',
+    4: '给意思选彝语',
+  };
+  let courses = [], words = [], qs = [], idx = 0, lastSel = null;
+  const player = new Audio();
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function show(id) {
+    ['home', 'quiz', 'done'].forEach(s => $(s).hidden = s !== id);
+    window.scrollTo(0, 0);
+  }
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  const norm = s => (s || '').normalize('NFC').replace(/\s+/g, '').toLowerCase();
+
+  /* ---------- 首页 ---------- */
+  function selCourses() { return [...document.querySelectorAll('#courseList input:checked')].map(i => +i.value); }
+  function selModes() { return [...document.querySelectorAll('#modeList input:checked')].map(i => +i.value); }
+
+  function wordCount() {
+    const cs = selCourses();
+    return courses.filter(c => cs.includes(c.id)).reduce((s, c) => s + c.word_count, 0);
+  }
+  function persist() {
+    localStorage.setItem('yi_sel', JSON.stringify({ c: selCourses(), m: selModes() }));
+  }
+  function updateInfo() {
+    const cs = selCourses();
+    $('info').textContent = cs.length ? `${wordCount()} 词` : '';
+    $('start').disabled = !cs.length;
+    persist();
+  }
+  function updateModal() {
+    const ms = selModes(), n = wordCount();
+    $('mInfo').textContent = ms.length ? `${n} 词 × ${ms.length} = ${n * ms.length} 题` : '请至少选一种题型';
+    $('mGo').disabled = !ms.length;
+    persist();
+  }
+
+  async function init() {
+    courses = await (await fetch('api/courses')).json();
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('yi_sel') || '{}'); } catch (e) {}
+    const cbox = $('courseList');
+    if (!courses.length) cbox.appendChild(el('div', 'info', '还没有课程'));
+    courses.forEach(c => {
+      const card = el('div', 'card check');
+      const lab = el('label');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
+      cb.checked = (saved.c || []).includes(c.id);
+      cb.onchange = updateInfo;
+      lab.appendChild(cb);
+      const name = el('span');
+      if (c.book) name.appendChild(el('span', 'bk', c.book));
+      name.appendChild(document.createTextNode(c.title || (c.book ? '' : '课程' + c.id)));
+      lab.appendChild(name);
+      lab.appendChild(el('small', null, c.word_count + '词'));
+      card.appendChild(lab);
+      cbox.appendChild(card);
+    });
+    const mbox = $('modeList');
+    Object.keys(MODES).forEach(k => {
+      const card = el('div', 'card check');
+      const lab = el('label');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = k;
+      cb.checked = saved.m ? saved.m.includes(+k) : true;
+      cb.onchange = updateModal;
+      lab.appendChild(cb);
+      lab.appendChild(el('span', null, `(${k}) ${MODES[k]}`));
+      card.appendChild(lab);
+      mbox.appendChild(card);
+    });
+    $('allCourses').onclick = () => { document.querySelectorAll('#courseList input').forEach(i => i.checked = true); updateInfo(); };
+    $('noCourses').onclick = () => { document.querySelectorAll('#courseList input').forEach(i => i.checked = false); updateInfo(); };
+    $('start').onclick = () => { updateModal(); $('modal').hidden = false; };
+    $('mCancel').onclick = () => { $('modal').hidden = true; };
+    $('modal').onclick = e => { if (e.target === $('modal')) $('modal').hidden = true; };
+    $('mGo').onclick = start;
+    $('quit').onclick = () => { player.pause(); show('home'); };
+    $('back').onclick = () => show('home');
+    $('again').onclick = () => build(lastSel.modes);
+    $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
+    $('next').onclick = next;
+    updateInfo();
+  }
+
+  /* ---------- 出题 ---------- */
+  async function start() {
+    const cs = selCourses(), ms = selModes();
+    $('mGo').disabled = true;
+    try {
+      words = await (await fetch('api/words?courses=' + cs.join(','))).json();
+    } finally { $('mGo').disabled = false; }
+    $('modal').hidden = true;
+    lastSel = { modes: ms };
+    build(ms);
+  }
+  function build(ms) {
+    qs = [];
+    words.forEach(w => ms.forEach(m => qs.push({ m, w, st: {} })));
+    shuffle(qs);
+    idx = 0;
+    if (!qs.length) return;
+    show('quiz');
+    render();
+  }
+  function next() {
+    if (idx < qs.length - 1) { idx++; render(); }
+    else { player.pause(); show('done'); }
+  }
+
+  function makeOpts(q) {
+    const w = q.w;
+    const wantYi = q.m === 4;
+    const text = x => wantYi ? (x.pron ? `${x.yi}（${x.pron}）` : x.yi) : x.meaning;
+    const correct = text(w);
+    const seen = new Set([correct]);
+    const pool = [];
+    shuffle(words.slice()).forEach(x => {
+      const t = text(x);
+      if (!seen.has(t) && pool.length < 3) { seen.add(t); pool.push(x); }
+    });
+    const opts = [{ text: correct, ok: true }, ...pool.map(x => ({ text: text(x), ok: false }))];
+    return shuffle(opts);
+  }
+
+  /* ---------- 渲染 ---------- */
+  function speaker(url) {
+    const b = el('button', 'spk', '🔊');
+    b.type = 'button';
+    b.setAttribute('aria-label', '播放读音');
+    b.onclick = () => { player.pause(); player.src = url; player.play().catch(() => {}); };
+    return b;
+  }
+  function titleBox(w, p) {
+    const box = el('div', 'title');
+    if (p.yi) box.appendChild(el('div', 'big yi', w.yi));
+    if (p.pron) box.appendChild(el('div', p.yi ? 'mid' : 'big', w.pron));
+    if (p.meaning) box.appendChild(el('div', p.yi || p.pron ? 'mid' : 'big', w.meaning));
+    if (p.hint && w.hint) box.appendChild(el('div', 'sub', w.hint));
+    if (p.spk && w.audio) box.appendChild(speaker(w.audio));
+    return box;
+  }
+
+  function render() {
+    player.pause();
+    const q = qs[idx];
+    $('progress').textContent = `${idx + 1} / ${qs.length}`;
+    $('prev').disabled = idx === 0;
+    $('next').textContent = idx === qs.length - 1 ? '完成' : '下一题';
+    const b = $('qbody');
+    b.innerHTML = '';
+    b.appendChild(el('div', 'tag', MODES[q.m]));
+    ({ 1: r1, 2: r2, 3: r3, 4: r4 })[q.m](b, q);
+  }
+
+  // (1) 给彝语写读音
+  function r1(b, q) {
+    const w = q.w;
+    b.appendChild(titleBox(w, { yi: 1, hint: 1, spk: 1 }));
+    const row = el('div', 'ans');
+    const inp = el('input'); inp.type = 'text'; inp.placeholder = '读音';
+    inp.autocapitalize = 'off'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    const btn = el('button', 'btn', '提交'); btn.type = 'button';
+    row.append(inp, btn);
+    const res = el('div');
+    b.append(row, res);
+    const showRes = () => {
+      inp.value = q.st.val; inp.disabled = true; btn.hidden = true;
+      res.className = 'res ' + (q.st.right ? 'ok' : 'bad');
+      res.textContent = q.st.right ? `正确　${w.pron}　${w.meaning}` : `正确读音：${w.pron}　${w.meaning}`;
+    };
+    const submit = () => {
+      if (q.st.done || !inp.value.trim()) return;
+      q.st.done = true; q.st.val = inp.value;
+      q.st.right = norm(inp.value) === norm(w.pron);
+      showRes();
+    };
+    btn.onclick = submit;
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+    if (q.st.done) showRes();
+  }
+
+  // (2)(4) 选择题
+  function choice(b, q) {
+    if (!q.opts) q.opts = makeOpts(q);
+    q.st.wrong = q.st.wrong || [];
+    const box = el('div', 'opts');
+    const btns = q.opts.map((o, i) => {
+      const btn = el('button', 'opt' + (q.m === 4 ? '' : ''), o.text);
+      btn.type = 'button';
+      if (q.m === 4) btn.classList.add('yi');
+      btn.onclick = () => {
+        if (q.st.done || q.st.wrong.includes(i)) return;
+        if (o.ok) {
+          q.st.done = true; paint();
+          setTimeout(() => { if (qs[idx] === q) next(); }, 450);
+        } else { q.st.wrong.push(i); paint(); }
+      };
+      box.appendChild(btn);
+      return btn;
+    });
+    function paint() {
+      btns.forEach((btn, i) => {
+        btn.classList.toggle('bad', q.st.wrong.includes(i));
+        btn.classList.toggle('ok', !!q.st.done && q.opts[i].ok);
+      });
+    }
+    paint();
+    b.appendChild(box);
+  }
+  function r2(b, q) {
+    b.appendChild(titleBox(q.w, { yi: 1, pron: 1, hint: 1, spk: 1 }));
+    choice(b, q);
+  }
+  function r4(b, q) {
+    b.appendChild(titleBox(q.w, { meaning: 1 }));
+    choice(b, q);
+  }
+
+  // (3) 给读音写彝语
+  function r3(b, q) {
+    const w = q.w;
+    const holder = el('div');
+    b.appendChild(holder);
+    const fill = () => {
+      holder.innerHTML = '';
+      if (q.st.done) holder.appendChild(titleBox(w, { yi: 1, pron: 1, meaning: 1, hint: 1, spk: 1 }));
+      else holder.appendChild(titleBox({ ...w, pron: w.pron || w.meaning }, { pron: 1, hint: 1, spk: 1 }));
+    };
+    fill();
+
+    const cv = el('canvas', 'pad');
+    b.appendChild(cv);
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a3a0a';
+    if (q.st.img) {
+      const im = new Image();
+      im.onload = () => ctx.drawImage(im, 0, 0, W, H);
+      im.src = q.st.img;
+    }
+    let drawing = false, lx = 0, ly = 0;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', e => {
+      drawing = true; [lx, ly] = pos(e); cv.setPointerCapture(e.pointerId);
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 0.01, ly); ctx.stroke();
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!drawing) return;
+      const [x, y] = pos(e);
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(x, y); ctx.stroke();
+      lx = x; ly = y;
+    });
+    const end = () => { if (drawing) { drawing = false; q.st.img = cv.toDataURL(); } };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+
+    const bar = el('div', 'padbar');
+    const clr = el('button', 'btn ghost', '清除'); clr.type = 'button';
+    clr.onclick = () => { ctx.clearRect(0, 0, W, H); q.st.img = null; };
+    const fin = el('button', 'btn', '写完了'); fin.type = 'button';
+    fin.hidden = !!q.st.done;
+    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); };
+    bar.append(clr, fin);
+    b.appendChild(bar);
+  }
+
+  init();
+})();

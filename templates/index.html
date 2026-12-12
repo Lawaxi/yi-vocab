@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>彝语背单词</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <section id="home">
+    <header class="top">
+      <h1>彝语背单词</h1>
+      <a class="admin-link" href="admin">管理</a>
+    </header>
+
+    <div class="sec-head">
+      <h2>课程</h2>
+      <span><button class="link" id="allCourses">全选</button><button class="link" id="noCourses">清空</button></span>
+    </div>
+    <div id="courseList"></div>
+
+    <div id="info" class="info"></div>
+    <button class="btn big-btn" id="start">开始</button>
+  </section>
+
+  <section id="quiz" hidden>
+    <div class="qtop">
+      <button class="link" id="quit">退出</button>
+      <span id="progress"></span>
+    </div>
+    <div id="qbody"></div>
+    <div class="nav">
+      <button class="btn ghost" id="prev">上一题</button>
+      <button class="btn" id="next">下一题</button>
+    </div>
+  </section>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <h2>选择题型</h2>
+      <div id="modeList"></div>
+      <div id="mInfo" class="info"></div>
+      <div class="nav">
+        <button class="btn ghost" id="mCancel">取消</button>
+        <button class="btn" id="mGo">开始</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="done" hidden>
+    <div class="title"><div class="big">做完了</div></div>
+    <div class="nav">
+      <button class="btn ghost" id="again">再来一遍</button>
+      <button class="btn" id="back">回到首页</button>
+    </div>
+  </section>
+
+</div>
+<script src="static/quiz.js"></script>
+</body>
+</html>

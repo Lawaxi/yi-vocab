@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理 - 彝语背单词</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body class="admin">
+<div class="wrap wide">
+  <header class="top">
+    <h1>课程管理</h1>
+    <a class="admin-link show" href="./">返回</a>
+  </header>
+
+  <section id="login" class="card">
+    <p>请输入管理员码</p>
+    <input type="password" id="codeInput" autocomplete="off">
+    <button class="btn" id="loginBtn">进入</button>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <section id="panel" hidden>
+    <div id="listView">
+      <button class="btn" id="newCourse">新建课程</button>
+      <div id="list"></div>
+    </div>
+
+    <div id="editView" hidden>
+      <div id="meta" class="card"></div>
+
+      <div class="sec-head"><h2>单词</h2></div>
+      <div id="rows"></div>
+      <div class="bar">
+        <button class="btn ghost" id="addRow">添加一行</button>
+        <button class="btn ghost" id="toggleBulk">批量粘贴</button>
+      </div>
+      <div id="bulk" class="card" hidden>
+        <p class="small">每行一词：彝语、读音、意思、提示(可选)，用 Tab 或 | 分隔。可直接从 Excel 复制。</p>
+        <textarea id="bulkText" rows="6"></textarea>
+        <button class="btn" id="bulkAdd">追加到列表</button>
+      </div>
+
+      <div class="bar">
+        <button class="btn" id="save">保存</button>
+        <button class="btn ghost" id="cancel">返回列表</button>
+      </div>
+      <div id="msg" class="msg"></div>
+    </div>
+  </section>
+</div>
+<div id="cutModal" class="modal" hidden>
+  <div class="modal-card wide">
+    <h2 id="cutName"></h2>
+    <p class="small">在波形上拖动选出要保留的部分，也可拖边缘或直接改数字。</p>
+    <canvas id="wave" class="wave"></canvas>
+    <div class="cutrow">
+      起点 <input id="cStart" type="number" step="0.01" min="0"> 秒
+      终点 <input id="cEnd" type="number" step="0.01" min="0"> 秒
+      <span id="cDur" class="small"></span>
+    </div>
+    <div class="bar">
+      <button class="btn ghost" id="cPlaySel">▶ 试听选段</button>
+      <button class="btn ghost" id="cPlayAll">▶ 整段</button>
+      <button class="btn ghost" id="cStop">■ 停止</button>
+    </div>
+    <div class="bar"><button class="btn" id="cCut">剪切为 webm</button></div>
+    <div id="cResult" class="card" hidden>
+      <p class="small">剪切结果，先听一下：</p>
+      <audio id="cResAudio" controls></audio>
+      <div class="bar">
+        <button class="btn" id="cUse">使用这段</button>
+        <button class="btn ghost" id="cAgain">重新选择</button>
+      </div>
+    </div>
+    <div id="cMsg" class="msg"></div>
+    <div class="bar"><button class="btn ghost" id="cClose">取消</button></div>
+  </div>
+</div>
+<script src="static/admin.js"></script>
+</body>
+</html>
