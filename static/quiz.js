@@ -1,10 +1,10 @@
 (() => {
   const $ = id => document.getElementById(id);
   const MODES = {
-    1: '给彝语写读音',
-    2: '给彝语和读音选意思',
-    3: '给读音写彝语',
-    4: '给意思选彝语',
+    1: '写拼音',
+    2: '写彝文',
+    3: '彝文选意思',
+    4: '意思选彝文',
   };
   let courses = [], words = [], qs = [], idx = 0, lastSel = null;
   const player = new Audio();
@@ -165,8 +165,7 @@
     $('next').textContent = idx === qs.length - 1 ? '完成' : '下一题';
     const b = $('qbody');
     b.innerHTML = '';
-    b.appendChild(el('div', 'tag', MODES[q.m]));
-    ({ 1: r1, 2: r2, 3: r3, 4: r4 })[q.m](b, q);
+    ({ 1: r1, 2: r3, 3: r2, 4: r4 })[q.m](b, q);
   }
 
   // (1) 给彝语写读音
