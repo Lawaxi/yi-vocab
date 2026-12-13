@@ -16,7 +16,7 @@
     return e;
   }
   function show(id) {
-    ['home', 'quiz', 'done'].forEach(s => $(s).hidden = s !== id);
+    ['home', 'quiz', 'done', 'list'].forEach(s => $(s).hidden = s !== id);
     window.scrollTo(0, 0);
   }
   function shuffle(a) {
@@ -39,11 +39,67 @@
   function persist() {
     localStorage.setItem('yi_sel', JSON.stringify({ c: selCourses(), m: selModes() }));
   }
+  // 生词表入口：只选了一门课，或长按了某门课时出现
+  let longTarget = null;
+  const courseName = c => [c.book, c.title].filter(Boolean).join(' ') || ('课程' + c.id);
+  function viewTarget() {
+    if (longTarget != null) return longTarget;
+    const cs = selCourses();
+    return cs.length === 1 ? cs[0] : null;
+  }
+  function updateView() {
+    $('viewWords').hidden = viewTarget() == null;
+    document.querySelectorAll('#courseList .card').forEach(c =>
+      c.classList.toggle('pick', longTarget != null && +c.dataset.cid === longTarget));
+  }
+  function bindLong(lab, id) {
+    let timer = null, fired = false, sx = 0, sy = 0;
+    const clear = () => { clearTimeout(timer); timer = null; };
+    lab.addEventListener('pointerdown', e => {
+      fired = false; sx = e.clientX; sy = e.clientY; clear();
+      timer = setTimeout(() => {
+        fired = true; longTarget = id; updateView();
+        if (navigator.vibrate) navigator.vibrate(20);
+      }, 500);
+    });
+    lab.addEventListener('pointermove', e => {
+      if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clear();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => lab.addEventListener(t, clear));
+    lab.addEventListener('click', e => { if (fired) { e.preventDefault(); fired = false; } });
+    lab.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
   function updateInfo() {
     const cs = selCourses();
     $('info').textContent = cs.length ? `${wordCount()} 词` : '';
     $('start').disabled = !cs.length;
+    updateView();
     persist();
+  }
+
+  async function openList(id) {
+    const c = courses.find(x => x.id === id);
+    $('listTitle').textContent = c ? courseName(c) : '';
+    const g = $('wordGrid');
+    g.innerHTML = '';
+    show('list');
+    const ws = await (await fetch('api/words?courses=' + id)).json();
+    ws.forEach((w, i) => {
+      g.appendChild(el('div', 'wn', i + 1));
+      g.appendChild(el('div', 'wy yi', w.yi));
+      const p = el('div', 'wp');
+      p.appendChild(el('span', 't', w.pron));
+      if (w.audio) {
+        const b = el('button', 'mini', '🔊');
+        b.type = 'button';
+        b.setAttribute('aria-label', '播放读音');
+        b.onclick = () => { player.pause(); player.src = w.audio; player.play().catch(() => {}); };
+        p.appendChild(b);
+      }
+      g.appendChild(p);
+      g.appendChild(el('div', 'wm', w.meaning));
+    });
   }
   function updateModal() {
     const ms = selModes(), n = wordCount();
@@ -60,10 +116,12 @@
     if (!courses.length) cbox.appendChild(el('div', 'info', '还没有课程'));
     courses.forEach(c => {
       const card = el('div', 'card check');
+      card.dataset.cid = c.id;
       const lab = el('label');
+      bindLong(lab, c.id);
       const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
       cb.checked = (saved.c || []).includes(c.id);
-      cb.onchange = updateInfo;
+      cb.onchange = () => { longTarget = null; updateInfo(); };
       lab.appendChild(cb);
       const name = el('span');
       if (c.book) name.appendChild(el('span', 'bk', c.book));
@@ -85,12 +143,14 @@
       card.appendChild(lab);
       mbox.appendChild(card);
     });
-    $('allCourses').onclick = () => { document.querySelectorAll('#courseList input').forEach(i => i.checked = true); updateInfo(); };
-    $('noCourses').onclick = () => { document.querySelectorAll('#courseList input').forEach(i => i.checked = false); updateInfo(); };
+    $('allCourses').onclick = () => { longTarget = null; document.querySelectorAll('#courseList input').forEach(i => i.checked = true); updateInfo(); };
+    $('noCourses').onclick = () => { longTarget = null; document.querySelectorAll('#courseList input').forEach(i => i.checked = false); updateInfo(); };
     $('start').onclick = () => { updateModal(); $('modal').hidden = false; };
     $('mCancel').onclick = () => { $('modal').hidden = true; };
     $('modal').onclick = e => { if (e.target === $('modal')) $('modal').hidden = true; };
     $('mGo').onclick = start;
+    $('viewWords').onclick = () => { const t = viewTarget(); if (t != null) openList(t); };
+    $('listBack').onclick = () => { player.pause(); show('home'); };
     $('quit').onclick = () => { player.pause(); show('home'); };
     $('back').onclick = () => show('home');
     $('again').onclick = () => build(lastSel.modes);

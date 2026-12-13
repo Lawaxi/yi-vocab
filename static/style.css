@@ -98,3 +98,19 @@ a{color:var(--soft)}
 .cutrow{margin:10px 0}
 .cutrow input{width:90px}
 #cResAudio{width:100%}
+
+/* 生词表 */
+[hidden]{display:none !important}
+.btn.big-btn{display:block}
+.btn.big-btn + .btn.big-btn{margin-top:10px}
+.btn.soft{background:#f4e6a8;color:var(--ink)}
+.check label{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.card.pick{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.wgrid{display:grid;grid-template-columns:2.2em fit-content(26%) fit-content(32%) minmax(0,1fr);
+  column-gap:10px;row-gap:9px;align-items:center;margin-top:14px;font-size:15px}
+.wgrid > div{min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wgrid .wn{color:var(--soft);font-size:13px}
+.wgrid .wy{font-size:19px;line-height:1.3}
+.wgrid .wp{display:flex;align-items:center;gap:3px}
+.wgrid .wp .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mini{flex:none;background:none;border:0;padding:0 2px;font-size:15px;line-height:1;cursor:pointer}
