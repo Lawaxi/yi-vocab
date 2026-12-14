@@ -1,4 +1,5 @@
 import hmac
+import io
 import json
 import os
 import re
@@ -6,10 +7,11 @@ import shutil
 import subprocess
 import time
 import uuid
+import zipfile
 from functools import wraps
 
 import pymysql
-from flask import Flask, g, jsonify, render_template, request, send_from_directory
+from flask import Flask, g, jsonify, render_template, request, send_file, send_from_directory
 
 import config
 
@@ -153,6 +155,77 @@ def api_words():
     for r in rows:
         r["audio"] = audio_url(r["audio"])
     return jsonify(rows)
+
+
+@app.get("/api/download")
+def api_download():
+    """把选中的课程打包成可离线使用的 zip：index.html + static/ + audio/，单词放在 static/data.json(.js)"""
+    try:
+        ids = [int(x) for x in request.args.get("courses", "").split(",") if x.strip()]
+    except ValueError:
+        return jsonify(error="bad courses"), 400
+    ids = [i for i in ids if i > 0]
+    if not ids:
+        return jsonify(error="没有选择课程"), 400
+    marks = ",".join(["%s"] * len(ids))
+    with get_db().cursor() as cur:
+        cur.execute(
+            f"""SELECT c.id, c.title, c.sort_weight, b.name AS book
+                FROM courses c LEFT JOIN books b ON b.id = c.book_id
+                WHERE c.id IN ({marks}) ORDER BY c.sort_weight DESC, c.id""",
+            ids,
+        )
+        cs = cur.fetchall()
+        cur.execute(
+            f"""SELECT w.course_id, w.seq, w.yi, w.pronunciation AS pron, w.audio, w.hint, w.meaning
+                FROM words w JOIN courses c ON c.id = w.course_id
+                WHERE w.course_id IN ({marks})
+                ORDER BY c.sort_weight DESC, c.id, w.seq""",
+            ids,
+        )
+        ws = cur.fetchall()
+    counts, audios = {}, []
+    for w in ws:
+        counts[w["course_id"]] = counts.get(w["course_id"], 0) + 1
+        if w["audio"]:
+            audios.append(w["audio"])
+        w["audio"] = audio_url(w["audio"])   # audio/xxx.webm，和在线时一致
+    data = {
+        "version": 1,
+        "courses": [
+            {"id": c["id"], "book": c["book"] or "", "title": c["title"],
+             "sort_weight": c["sort_weight"], "word_count": counts[c["id"]]}
+            for c in cs if counts.get(c["id"])
+        ],
+        "words": ws,
+    }
+    js = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+    with open(os.path.join(app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    tag = '<script src="static/quiz.js"></script>'
+    # data.js 让 file:// 直接打开也能读到数据（浏览器不允许 file:// 下 fetch data.json）
+    html = html.replace(tag, '<script src="static/data.js"></script>\n' + tag)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("index.html", html)
+        root = app.static_folder
+        for dp, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for fn in files:
+                if dp == root and fn in ("data.json", "data.js"):
+                    continue   # 以刚生成的为准
+                full = os.path.join(dp, fn)
+                z.write(full, "static/" + os.path.relpath(full, root).replace(os.sep, "/"))
+        z.writestr("static/data.json", js)
+        z.writestr("static/data.js", "window.YI_DATA=" + js + ";\n")
+        for name in sorted(set(audios)):
+            p = os.path.join(config.UPLOAD_DIR, os.path.basename(name))
+            if os.path.isfile(p):
+                z.write(p, "audio/" + os.path.basename(name))
+    buf.seek(0)
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="yi-vocab.zip")
 
 
 # ---------------- 管理 API ----------------

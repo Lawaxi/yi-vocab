@@ -157,7 +157,7 @@ body.app #done .title{flex:1;justify-content:center}
 .startrow #resume{flex:none;padding:0 14px;font-size:15px;white-space:nowrap}
 #viewWords{margin-top:10px}
 
-/* 记题本 */
+/* 生词本 */
 .hright{display:flex;align-items:center;gap:14px}
 .qright{display:flex;align-items:center;gap:12px}
 .nb{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:4px 2px;
@@ -167,3 +167,6 @@ body.app #done .title{flex:1;justify-content:center}
 .wgrid .empty{grid-column:1 / -1;color:var(--soft)}
 .mini.del{color:var(--soft)}
 .mini.del:hover{color:#c0432c}
+
+/* 离线/静态模式：没有后端，隐藏管理、生词本、下载 */
+body.static .admin-link,body.static .nb,body.static #dlCourses{display:none !important}

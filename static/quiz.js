@@ -8,6 +8,7 @@
   };
   let courses = [], words = [], qs = [], idx = 0, lastSel = null;
   let infinite = false, curModes = [], infMode = false;
+  let staticMode = false, staticData = null;
   const player = new Audio();
   const ICON = '<i class="fa-solid fa-volume-high"></i>';
 
@@ -55,7 +56,51 @@
     saveNb(); updateNb();
   }
   function delNb(i) { notebook.splice(i, 1); saveNb(); updateNb(); }
-  const allCourses = () => notebook.length
+
+  /* ---------- 数据来源：静态 data / 后端 API，统一成同一种格式 ---------- */
+  // 兼容的 data 格式（static/data.js 里的 window.YI_DATA，或 static/data.json）：
+  //   { courses:[{id, book, title, sort_weight, words?:[...] }], words?:[{course_id, seq, yi, pron|pronunciation, audio, hint, meaning}] }
+  // 单词可以写在各课程的 words 里，也可以放在顶层 words 里，两处都有也行。
+  const nz = (a, b) => (a != null ? a : b);
+  function normalizeData(d) {
+    if (!d || !Array.isArray(d.courses)) return null;
+    const ws = [];
+    const add = (w, cid, i) => ws.push({
+      course_id: nz(w.course_id, cid), seq: nz(w.seq, i + 1),
+      yi: nz(w.yi, ''), pron: nz(w.pron, nz(w.pronunciation, '')),
+      audio: w.audio || null, hint: nz(w.hint, ''), meaning: nz(w.meaning, ''),
+    });
+    d.courses.forEach(c => (c.words || []).forEach((w, i) => add(w, c.id, i)));
+    (Array.isArray(d.words) ? d.words : []).forEach((w, i) => add(w, w.course_id, i));
+    const cnt = {};
+    ws.forEach(w => { cnt[w.course_id] = (cnt[w.course_id] || 0) + 1; });
+    const cs = d.courses
+      .map(c => ({ id: c.id, book: c.book || '', title: c.title || '', sort_weight: c.sort_weight || 0, word_count: cnt[c.id] || 0 }))
+      .filter(c => c.word_count > 0);
+    return { courses: cs, words: ws };   // 课程顺序即 data 中的顺序（打包时已按排序权重排好）
+  }
+  async function loadSource() {
+    let d = window.YI_DATA || null;                       // 1) static/data.js（file:// 打开也能用）
+    if (!d) {                                             // 2) static/data.json
+      try { const r = await fetch('static/data.json', { cache: 'no-cache' }); if (r.ok) d = await r.json(); } catch (e) {}
+    }
+    const nd = normalizeData(d);
+    if (nd) { staticMode = true; staticData = nd; courses = nd.courses; return; }
+    try { courses = await (await fetch('api/courses')).json(); }   // 3) 后端
+    catch (e) { courses = []; }
+    if (!Array.isArray(courses)) courses = [];
+  }
+  async function fetchWords(ids) {
+    if (staticMode) {
+      const order = new Map(courses.map((c, i) => [c.id, i]));
+      return staticData.words
+        .filter(w => ids.includes(w.course_id) && order.has(w.course_id))
+        .sort((a, b) => order.get(a.course_id) - order.get(b.course_id) || a.seq - b.seq)
+        .map(w => ({ ...w }));
+    }
+    return await (await fetch('api/words?courses=' + ids.join(','))).json();
+  }
+  const allCourses = () => (notebook.length && !staticMode)
     ? [{ id: NB_ID, book: '生词本', title: '', word_count: notebook.length }, ...courses]
     : courses;
   const norm = s => (s || '').normalize('NFC').replace(/\s+/g, '').toLowerCase();
@@ -106,6 +151,8 @@
     const cs = selCourses();
     $('info').textContent = cs.length ? `${wordCount()} 词` : '';
     $('start').disabled = !cs.length;
+    $('noCourses').hidden = !cs.length;
+    $('dlCourses').hidden = staticMode || !cs.some(id => id > 0);
     updateView();
     persist();
   }
@@ -155,7 +202,7 @@
     g.innerHTML = '';
     g.classList.remove('deletable');
     $('listTitle').textContent = title;
-    const ws = await (await fetch('api/words?courses=' + id)).json();
+    const ws = await fetchWords([id]);
     showList(title, ws, false);
   }
   function updateModal() {
@@ -198,8 +245,8 @@
   }
 
   async function init() {
-    loadNb();
-    courses = await (await fetch('api/courses')).json();
+    await loadSource();
+    if (staticMode) document.body.classList.add('static'); else loadNb();
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem('yi_sel') || '{}'); } catch (e) {}
     const mbox = $('modeList');
@@ -230,6 +277,14 @@
     $('again').onclick = () => build(lastSel.modes);
     $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
     $('next').onclick = next;
+    $('dlCourses').onclick = () => {
+      const ids = selCourses().filter(id => id > 0);
+      if (!ids.length) return;
+      const a = document.createElement('a');
+      a.href = 'api/download?courses=' + ids.join(',');
+      a.download = 'yi-vocab.zip';
+      document.body.appendChild(a); a.click(); a.remove();
+    };
     $('nbHome').onclick = () => openList(NB_ID);
     $('nbAdd').onclick = () => { const q = qs[idx]; if (q) addNb(q.w); };
     renderCourses(saved.c || []);
@@ -298,7 +353,7 @@
     $('mGo').disabled = true;
     try {
       const ids = cs.filter(id => id !== NB_ID);
-      words = ids.length ? await (await fetch('api/words?courses=' + ids.join(','))).json() : [];
+      words = ids.length ? await fetchWords(ids) : [];
       if (cs.includes(NB_ID)) words = words.concat(notebook.map(w => ({ ...w })));
     } finally { $('mGo').disabled = false; }
     words.forEach((w, i) => { w._i = i; });
