@@ -22,6 +22,7 @@
   function show(id) {
     ['home', 'quiz', 'done', 'list'].forEach(s => $(s).hidden = s !== id);
     window.scrollTo(0, 0);
+    if (id === 'home') updateResume();
   }
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -160,15 +161,72 @@
     $('mCancel').onclick = () => { $('modal').hidden = true; };
     $('modal').onclick = e => { if (e.target === $('modal')) $('modal').hidden = true; };
     $('mGo').onclick = start;
+    $('resume').onclick = resume;
     $('viewWords').onclick = () => { const t = viewTarget(); if (t != null) openList(t); };
     $('listBack').onclick = () => { player.pause(); show('home'); };
-    $('quit').onclick = () => { player.pause(); show('home'); };
+    $('quit').onclick = () => { player.pause(); flush(); active = false; show('home'); };
     $('back').onclick = () => show('home');
     $('again').onclick = () => build(lastSel.modes);
     $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
     $('next').onclick = next;
     updateInfo();
+    updateResume();
   }
+
+  /* ---------- 进度同步（localStorage） ---------- */
+  const SKEY = 'yi_session';
+  let active = false, saveTimer = null;
+  const optText = (q, x) => q.m === 4 ? (x.pron ? `${x.yi}（${x.pron}）` : x.yi) : x.meaning;
+
+  function snapshot(slim) {
+    return JSON.stringify({
+      v: 1, inf: infinite, modes: curModes, words, idx,
+      qs: qs.map(q => {
+        let s = q.st;
+        if (slim) { s = Object.assign({}, q.st); delete s.img; }   // 空间不够时丢掉手写笔迹
+        return { m: q.m, wi: q.w._i, o: q.opts ? q.opts.map(o => [o.wi, o.ok ? 1 : 0]) : undefined, s };
+      }),
+    });
+  }
+  function save() {
+    try { localStorage.setItem(SKEY, snapshot(false)); }
+    catch (e) { try { localStorage.setItem(SKEY, snapshot(true)); } catch (e2) {} }
+  }
+  function scheduleSave() {
+    if (!active) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = null; if (active) save(); }, 120);
+  }
+  function flush() { clearTimeout(saveTimer); saveTimer = null; if (active) save(); }
+  function clearSession() {
+    active = false; clearTimeout(saveTimer); saveTimer = null;
+    try { localStorage.removeItem(SKEY); } catch (e) {}
+  }
+  function hasSession() { try { return !!localStorage.getItem(SKEY); } catch (e) { return false; } }
+  function updateResume() { $('resume').hidden = !hasSession(); }
+  function resume() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SKEY));
+      if (!d || d.v !== 1 || !d.qs || !d.qs.length) throw new Error('bad');
+      words = d.words; words.forEach((w, i) => { w._i = i; });
+      curModes = d.modes; infinite = !!d.inf;
+      qs = d.qs.map(s => {
+        const q = { m: s.m, w: words[s.wi], st: s.s || {} };
+        if (s.o) q.opts = s.o.map(([wi, ok]) => { const x = words[wi]; return { text: optText(q, x), ok: !!ok, audio: x.audio, wi }; });
+        return q;
+      });
+      if (qs.some(q => !q.w)) throw new Error('bad');
+      idx = Math.min(Math.max(0, d.idx | 0), qs.length - 1);
+      lastSel = { modes: curModes };
+      active = true;
+      show('quiz');
+      render();
+    } catch (e) {
+      clearSession(); updateResume();
+    }
+  }
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
   /* ---------- 出题 ---------- */
   async function start() {
@@ -177,6 +235,7 @@
     try {
       words = await (await fetch('api/words?courses=' + cs.join(','))).json();
     } finally { $('mGo').disabled = false; }
+    words.forEach((w, i) => { w._i = i; });
     $('modal').hidden = true;
     lastSel = { modes: ms };
     build(ms, infMode);
@@ -200,13 +259,14 @@
     }
     idx = 0;
     if (!qs.length) return;
+    active = true;
     show('quiz');
     render();
   }
   function next() {
     if (infinite && idx === qs.length - 1) qs.push(randQ());
     if (idx < qs.length - 1) { idx++; render(); }
-    else { player.pause(); show('done'); }
+    else { player.pause(); clearSession(); show('done'); }
   }
 
   function makeOpts(q) {
@@ -220,7 +280,7 @@
       const t = text(x);
       if (!seen.has(t) && pool.length < 3) { seen.add(t); pool.push(x); }
     });
-    const opts = [{ text: correct, ok: true, audio: w.audio }, ...pool.map(x => ({ text: text(x), ok: false, audio: x.audio }))];
+    const opts = [{ text: correct, ok: true, audio: w.audio, wi: w._i }, ...pool.map(x => ({ text: text(x), ok: false, audio: x.audio, wi: x._i }))];
     return shuffle(opts);
   }
 
@@ -253,6 +313,7 @@
     const b = $('qbody');
     b.innerHTML = '';
     ({ 1: r1, 2: r3, 3: r2, 4: r4 })[q.m](b, q);
+    scheduleSave();
   }
 
   // (1) 给彝语写读音
@@ -277,6 +338,7 @@
       q.st.right = norm(inp.value) === norm(w.pron);
       showRes();
       $('next').disabled = false;
+      scheduleSave();
       if (w.audio) play(w.audio);   // 提交后自动读出
     };
     btn.onclick = submit;
@@ -298,7 +360,7 @@
         const url = (q.m === 4 && o.audio) ? o.audio : null;   // 意思选彝文：选哪个读哪个
         if (url) play(url);
         if (o.ok) {
-          q.st.done = true; paint();
+          q.st.done = true; paint(); scheduleSave();
           $('next').disabled = false;
           const go = () => { if (qs[idx] === q) next(); };
           if (url) {   // 等读完再跳（最多等 4 秒）
@@ -308,7 +370,7 @@
             player.addEventListener('error', fin, { once: true });
             setTimeout(fin, 4000);
           } else setTimeout(go, 450);
-        } else { q.st.wrong.push(i); paint(); }
+        } else { q.st.wrong.push(i); paint(); scheduleSave(); }
       };
       box.appendChild(btn);
       return btn;
@@ -368,16 +430,16 @@
       ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(x, y); ctx.stroke();
       lx = x; ly = y;
     });
-    const end = () => { if (drawing) { drawing = false; q.st.img = cv.toDataURL(); } };
+    const end = () => { if (drawing) { drawing = false; q.st.img = cv.toDataURL(); scheduleSave(); } };
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
 
     const bar = el('div', 'padbar');
     const clr = el('button', 'btn ghost', '清除'); clr.type = 'button';
-    clr.onclick = () => { ctx.clearRect(0, 0, W, H); q.st.img = null; };
+    clr.onclick = () => { ctx.clearRect(0, 0, W, H); q.st.img = null; scheduleSave(); };
     const fin = el('button', 'btn', '写完了'); fin.type = 'button';
     fin.hidden = !!q.st.done;
-    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); $('next').disabled = false; };
+    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); $('next').disabled = false; scheduleSave(); };
     bar.append(clr, fin);
     b.appendChild(bar);
   }

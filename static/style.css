@@ -150,3 +150,9 @@ body.app .pad{height:clamp(150px,32vh,260px)}
 body.app .wgrid{flex:1;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain}
 body.app #done{justify-content:space-between}
 body.app #done .title{flex:1;justify-content:center}
+
+/* 开始行：右侧「继续上次」 */
+.startrow{display:flex;gap:10px}
+.startrow .big-btn{flex:1;width:auto;min-width:0}
+.startrow #resume{flex:none;padding:0 14px;font-size:15px;white-space:nowrap}
+#viewWords{margin-top:10px}
