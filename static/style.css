@@ -130,3 +130,23 @@ a{color:var(--soft)}
   padding:6px 14px;min-width:64px;font-size:15px;color:var(--soft);cursor:pointer;
   white-space:nowrap;transition:color .2s ease}
 .mode button.on{color:#fff}
+
+/* ===== 主页 / 做题页：固定为一屏，不让页面上下滑动 ===== */
+html:has(body.app){height:100%}
+body.app{height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none}
+body.app .wrap{height:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:column;
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+body.app .wrap > section{flex:1;min-height:0;display:flex;flex-direction:column}
+body.app .wrap > section[hidden]{display:none}
+body.app .top,body.app .sec-head,body.app .qtop{flex:none}
+body.app .top{margin:0 0 6px}
+body.app .sec-head{margin:10px 0 6px}
+body.app .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+body.app .bottom{flex:none;padding-top:6px}
+body.app .bottom .info{margin:2px 0 8px;min-height:22px}
+body.app #qbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+body.app .nav{flex:none;margin-top:10px}
+body.app .pad{height:clamp(150px,32vh,260px)}
+body.app .wgrid{flex:1;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain}
+body.app #done{justify-content:space-between}
+body.app #done .title{flex:1;justify-content:center}

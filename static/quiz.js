@@ -11,6 +11,8 @@
   const player = new Audio();
   const ICON = '<i class="fa-solid fa-volume-high"></i>';
 
+  function play(url) { player.pause(); player.src = url; player.play().catch(() => {}); }
+
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -218,7 +220,7 @@
       const t = text(x);
       if (!seen.has(t) && pool.length < 3) { seen.add(t); pool.push(x); }
     });
-    const opts = [{ text: correct, ok: true }, ...pool.map(x => ({ text: text(x), ok: false }))];
+    const opts = [{ text: correct, ok: true, audio: w.audio }, ...pool.map(x => ({ text: text(x), ok: false, audio: x.audio }))];
     return shuffle(opts);
   }
 
@@ -228,7 +230,7 @@
     b.innerHTML = ICON;
     b.type = 'button';
     b.setAttribute('aria-label', '播放读音');
-    b.onclick = () => { player.pause(); player.src = url; player.play().catch(() => {}); };
+    b.onclick = () => play(url);
     return b;
   }
   function titleBox(w, p) {
@@ -275,6 +277,7 @@
       q.st.right = norm(inp.value) === norm(w.pron);
       showRes();
       $('next').disabled = false;
+      if (w.audio) play(w.audio);   // 提交后自动读出
     };
     btn.onclick = submit;
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
@@ -292,10 +295,19 @@
       if (q.m === 4) btn.classList.add('yi');
       btn.onclick = () => {
         if (q.st.done || q.st.wrong.includes(i)) return;
+        const url = (q.m === 4 && o.audio) ? o.audio : null;   // 意思选彝文：选哪个读哪个
+        if (url) play(url);
         if (o.ok) {
           q.st.done = true; paint();
           $('next').disabled = false;
-          setTimeout(() => { if (qs[idx] === q) next(); }, 450);
+          const go = () => { if (qs[idx] === q) next(); };
+          if (url) {   // 等读完再跳（最多等 4 秒）
+            let fired = false;
+            const fin = () => { if (!fired) { fired = true; go(); } };
+            player.addEventListener('ended', fin, { once: true });
+            player.addEventListener('error', fin, { once: true });
+            setTimeout(fin, 4000);
+          } else setTimeout(go, 450);
         } else { q.st.wrong.push(i); paint(); }
       };
       box.appendChild(btn);

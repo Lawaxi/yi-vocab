@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="static/style.css">
 </head>
-<body>
+<body class="app">
 <div class="wrap">
 
   <section id="home">
@@ -20,11 +20,13 @@
       <h2>课程</h2>
       <span><button class="link" id="allCourses">全选</button><button class="link" id="noCourses">清空</button></span>
     </div>
-    <div id="courseList"></div>
+    <div id="courseList" class="scroll"></div>
 
-    <div id="info" class="info"></div>
-    <button class="btn big-btn" id="start">开始</button>
-    <button class="btn big-btn soft" id="viewWords" hidden>查看生词表</button>
+    <div class="bottom">
+      <div id="info" class="info"></div>
+      <button class="btn big-btn" id="start">开始</button>
+      <button class="btn big-btn soft" id="viewWords" hidden>查看生词表</button>
+    </div>
   </section>
 
   <section id="quiz" hidden>
