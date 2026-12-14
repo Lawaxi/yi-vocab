@@ -156,3 +156,14 @@ body.app #done .title{flex:1;justify-content:center}
 .startrow .big-btn{flex:1;width:auto;min-width:0}
 .startrow #resume{flex:none;padding:0 14px;font-size:15px;white-space:nowrap}
 #viewWords{margin-top:10px}
+
+/* 记题本 */
+.hright{display:flex;align-items:center;gap:14px}
+.qright{display:flex;align-items:center;gap:12px}
+.nb{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:4px 2px;
+  color:var(--accent);font-size:18px;line-height:1;cursor:pointer}
+.nb span{color:var(--soft);font-size:14px}
+.wgrid.deletable{grid-template-columns:2.2em fit-content(24%) fit-content(30%) minmax(0,1fr) 1.6em}
+.wgrid .empty{grid-column:1 / -1;color:var(--soft)}
+.mini.del{color:var(--soft)}
+.mini.del:hover{color:#c0432c}

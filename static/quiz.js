@@ -22,7 +22,7 @@
   function show(id) {
     ['home', 'quiz', 'done', 'list'].forEach(s => $(s).hidden = s !== id);
     window.scrollTo(0, 0);
-    if (id === 'home') updateResume();
+    if (id === 'home') { updateResume(); renderCourses(selCourses()); updateNb(); }
   }
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -31,6 +31,33 @@
     }
     return a;
   }
+
+  /* ---------- 生词本（localStorage） ---------- */
+  const NKEY = 'yi_notebook', NB_ID = -1;
+  let notebook = [];
+  function loadNb() {
+    try { const a = JSON.parse(localStorage.getItem(NKEY)); notebook = Array.isArray(a) ? a : []; }
+    catch (e) { notebook = []; }
+  }
+  function saveNb() { try { localStorage.setItem(NKEY, JSON.stringify(notebook)); } catch (e) {} }
+  const wkey = w => [w.yi, w.pron, w.meaning].join('\u0001');
+  const inNb = w => notebook.some(x => wkey(x) === wkey(w));
+  function updateNb() {
+    const n = `(${notebook.length})`;
+    $('nbCount').textContent = n;
+    $('nbQCount').textContent = n;
+    const q = qs[idx];
+    $('nbAddIcon').className = (q && inNb(q.w)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark';
+  }
+  function addNb(w) {
+    if (inNb(w)) return;   // 已有同一个词：不添加，也不提示
+    notebook.push({ yi: w.yi, pron: w.pron, meaning: w.meaning, hint: w.hint || '', audio: w.audio || null });
+    saveNb(); updateNb();
+  }
+  function delNb(i) { notebook.splice(i, 1); saveNb(); updateNb(); }
+  const allCourses = () => notebook.length
+    ? [{ id: NB_ID, book: '生词本', title: '', word_count: notebook.length }, ...courses]
+    : courses;
   const norm = s => (s || '').normalize('NFC').replace(/\s+/g, '').toLowerCase();
 
   /* ---------- 首页 ---------- */
@@ -39,7 +66,7 @@
 
   function wordCount() {
     const cs = selCourses();
-    return courses.filter(c => cs.includes(c.id)).reduce((s, c) => s + c.word_count, 0);
+    return allCourses().filter(c => cs.includes(c.id)).reduce((s, c) => s + c.word_count, 0);
   }
   function persist() {
     localStorage.setItem('yi_sel', JSON.stringify({ c: selCourses(), m: selModes() }));
@@ -83,13 +110,13 @@
     persist();
   }
 
-  async function openList(id) {
-    const c = courses.find(x => x.id === id);
-    $('listTitle').textContent = c ? courseName(c) : '';
+  function showList(title, ws, deletable) {
+    $('listTitle').textContent = title;
     const g = $('wordGrid');
+    const top = g.scrollTop;
     g.innerHTML = '';
-    show('list');
-    const ws = await (await fetch('api/words?courses=' + id)).json();
+    g.classList.toggle('deletable', deletable);
+    if (!ws.length) g.appendChild(el('div', 'empty', deletable ? '生词本是空的' : '这门课还没有单词'));
     ws.forEach((w, i) => {
       g.appendChild(el('div', 'wn', i + 1));
       g.appendChild(el('div', 'wy yi', w.yi));
@@ -100,12 +127,36 @@
         b.innerHTML = ICON;
         b.type = 'button';
         b.setAttribute('aria-label', '播放读音');
-        b.onclick = () => { player.pause(); player.src = w.audio; player.play().catch(() => {}); };
+        b.onclick = () => play(w.audio);
         p.appendChild(b);
       }
       g.appendChild(p);
       g.appendChild(el('div', 'wm', w.meaning));
+      if (deletable) {
+        const d = el('div', 'wd');
+        const x = el('button', 'mini del');
+        x.type = 'button';
+        x.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        x.setAttribute('aria-label', '从生词本删除');
+        x.onclick = () => { delNb(i); showList(title, notebook, true); };
+        d.appendChild(x);
+        g.appendChild(d);
+      }
     });
+    g.scrollTop = top;
+  }
+  async function openList(id) {
+    const g = $('wordGrid');
+    show('list');
+    g.scrollTop = 0;
+    if (id === NB_ID) { showList('生词本', notebook, true); return; }
+    const c = allCourses().find(x => x.id === id);
+    const title = c ? courseName(c) : '';
+    g.innerHTML = '';
+    g.classList.remove('deletable');
+    $('listTitle').textContent = title;
+    const ws = await (await fetch('api/words?courses=' + id)).json();
+    showList(title, ws, false);
   }
   function updateModal() {
     const ms = selModes(), n = wordCount();
@@ -118,19 +169,19 @@
     persist();
   }
 
-  async function init() {
-    courses = await (await fetch('api/courses')).json();
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem('yi_sel') || '{}'); } catch (e) {}
+  function renderCourses(sel) {
     const cbox = $('courseList');
-    if (!courses.length) cbox.appendChild(el('div', 'info', '还没有课程'));
-    courses.forEach(c => {
+    const keep = cbox.scrollTop;
+    cbox.innerHTML = '';
+    const list = allCourses();
+    if (!list.length) cbox.appendChild(el('div', 'info', '还没有课程'));
+    list.forEach(c => {
       const card = el('div', 'card check');
       card.dataset.cid = c.id;
       const lab = el('label');
       bindLong(lab, c.id);
       const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
-      cb.checked = (saved.c || []).includes(c.id);
+      cb.checked = sel.includes(c.id);
       cb.onchange = () => { longTarget = null; updateInfo(); };
       lab.appendChild(cb);
       const name = el('span');
@@ -141,6 +192,16 @@
       card.appendChild(lab);
       cbox.appendChild(card);
     });
+    if (longTarget != null && !list.some(c => c.id === longTarget)) longTarget = null;
+    updateInfo();
+    cbox.scrollTop = keep;
+  }
+
+  async function init() {
+    loadNb();
+    courses = await (await fetch('api/courses')).json();
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('yi_sel') || '{}'); } catch (e) {}
     const mbox = $('modeList');
     Object.keys(MODES).forEach(k => {
       const card = el('div', 'card check');
@@ -169,8 +230,11 @@
     $('again').onclick = () => build(lastSel.modes);
     $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
     $('next').onclick = next;
-    updateInfo();
+    $('nbHome').onclick = () => openList(NB_ID);
+    $('nbAdd').onclick = () => { const q = qs[idx]; if (q) addNb(q.w); };
+    renderCourses(saved.c || []);
     updateResume();
+    updateNb();
   }
 
   /* ---------- 进度同步（localStorage） ---------- */
@@ -233,7 +297,9 @@
     const cs = selCourses(), ms = selModes();
     $('mGo').disabled = true;
     try {
-      words = await (await fetch('api/words?courses=' + cs.join(','))).json();
+      const ids = cs.filter(id => id !== NB_ID);
+      words = ids.length ? await (await fetch('api/words?courses=' + ids.join(','))).json() : [];
+      if (cs.includes(NB_ID)) words = words.concat(notebook.map(w => ({ ...w })));
     } finally { $('mGo').disabled = false; }
     words.forEach((w, i) => { w._i = i; });
     $('modal').hidden = true;
@@ -310,6 +376,7 @@
     $('prev').disabled = idx === 0;
     $('next').textContent = (!infinite && idx === qs.length - 1) ? '完成' : '下一题';
     $('next').disabled = !q.st.done;
+    updateNb();
     const b = $('qbody');
     b.innerHTML = '';
     ({ 1: r1, 2: r3, 3: r2, 4: r4 })[q.m](b, q);
