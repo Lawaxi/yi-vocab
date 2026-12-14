@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>彝语背单词</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="static/style.css">
 </head>
 <body>
@@ -42,6 +43,13 @@
     <div class="modal-card">
       <h2>选择题型</h2>
       <div id="modeList"></div>
+      <div class="seg">
+        <div class="mode" id="mode">
+          <span class="thumb"></span>
+          <button type="button" id="mFinite" class="on">0题</button>
+          <button type="button" id="mInfLabel">无限</button>
+        </div>
+      </div>
       <div id="mInfo" class="info"></div>
       <div class="nav">
         <button class="btn ghost" id="mCancel">取消</button>

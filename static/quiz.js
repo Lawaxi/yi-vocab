@@ -7,7 +7,9 @@
     4: '意思选彝文',
   };
   let courses = [], words = [], qs = [], idx = 0, lastSel = null;
+  let infinite = false, curModes = [], infMode = false;
   const player = new Audio();
+  const ICON = '<i class="fa-solid fa-volume-high"></i>';
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -91,7 +93,8 @@
       const p = el('div', 'wp');
       p.appendChild(el('span', 't', w.pron));
       if (w.audio) {
-        const b = el('button', 'mini', '🔊');
+        const b = el('button', 'mini');
+        b.innerHTML = ICON;
         b.type = 'button';
         b.setAttribute('aria-label', '播放读音');
         b.onclick = () => { player.pause(); player.src = w.audio; player.play().catch(() => {}); };
@@ -103,7 +106,11 @@
   }
   function updateModal() {
     const ms = selModes(), n = wordCount();
-    $('mInfo').textContent = ms.length ? `${n} 词 × ${ms.length} = ${n * ms.length} 题` : '请至少选一种题型';
+    $('mInfo').textContent = ms.length ? '' : '请至少选一种题型';
+    $('mFinite').textContent = `${n * ms.length} 题`;
+    $('mode').classList.toggle('right', infMode);
+    $('mFinite').classList.toggle('on', !infMode);
+    $('mInfLabel').classList.toggle('on', infMode);
     $('mGo').disabled = !ms.length;
     persist();
   }
@@ -145,7 +152,9 @@
     });
     $('allCourses').onclick = () => { longTarget = null; document.querySelectorAll('#courseList input').forEach(i => i.checked = true); updateInfo(); };
     $('noCourses').onclick = () => { longTarget = null; document.querySelectorAll('#courseList input').forEach(i => i.checked = false); updateInfo(); };
-    $('start').onclick = () => { updateModal(); $('modal').hidden = false; };
+    $('start').onclick = () => { infMode = false; updateModal(); $('modal').hidden = false; };
+    $('mFinite').onclick = () => { infMode = false; updateModal(); };
+    $('mInfLabel').onclick = () => { infMode = true; updateModal(); };
     $('mCancel').onclick = () => { $('modal').hidden = true; };
     $('modal').onclick = e => { if (e.target === $('modal')) $('modal').hidden = true; };
     $('mGo').onclick = start;
@@ -168,18 +177,32 @@
     } finally { $('mGo').disabled = false; }
     $('modal').hidden = true;
     lastSel = { modes: ms };
-    build(ms);
+    build(ms, infMode);
   }
-  function build(ms) {
+  // 无限模式：每题从「词 × 题型」里纯随机抽一个，不去重
+  function randQ() {
+    return {
+      m: curModes[Math.floor(Math.random() * curModes.length)],
+      w: words[Math.floor(Math.random() * words.length)],
+      st: {},
+    };
+  }
+  function build(ms, inf = false) {
+    infinite = inf; curModes = ms;
     qs = [];
-    words.forEach(w => ms.forEach(m => qs.push({ m, w, st: {} })));
-    shuffle(qs);
+    if (inf) {
+      if (words.length && ms.length) qs.push(randQ());
+    } else {
+      words.forEach(w => ms.forEach(m => qs.push({ m, w, st: {} })));
+      shuffle(qs);
+    }
     idx = 0;
     if (!qs.length) return;
     show('quiz');
     render();
   }
   function next() {
+    if (infinite && idx === qs.length - 1) qs.push(randQ());
     if (idx < qs.length - 1) { idx++; render(); }
     else { player.pause(); show('done'); }
   }
@@ -201,7 +224,8 @@
 
   /* ---------- 渲染 ---------- */
   function speaker(url) {
-    const b = el('button', 'spk', '🔊');
+    const b = el('button', 'spk');
+    b.innerHTML = ICON;
     b.type = 'button';
     b.setAttribute('aria-label', '播放读音');
     b.onclick = () => { player.pause(); player.src = url; player.play().catch(() => {}); };
@@ -220,9 +244,10 @@
   function render() {
     player.pause();
     const q = qs[idx];
-    $('progress').textContent = `${idx + 1} / ${qs.length}`;
+    $('progress').textContent = `${idx + 1} / ${infinite ? '∞' : qs.length}`;
     $('prev').disabled = idx === 0;
-    $('next').textContent = idx === qs.length - 1 ? '完成' : '下一题';
+    $('next').textContent = (!infinite && idx === qs.length - 1) ? '完成' : '下一题';
+    $('next').disabled = !q.st.done;
     const b = $('qbody');
     b.innerHTML = '';
     ({ 1: r1, 2: r3, 3: r2, 4: r4 })[q.m](b, q);
@@ -249,6 +274,7 @@
       q.st.done = true; q.st.val = inp.value;
       q.st.right = norm(inp.value) === norm(w.pron);
       showRes();
+      $('next').disabled = false;
     };
     btn.onclick = submit;
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
@@ -268,6 +294,7 @@
         if (q.st.done || q.st.wrong.includes(i)) return;
         if (o.ok) {
           q.st.done = true; paint();
+          $('next').disabled = false;
           setTimeout(() => { if (qs[idx] === q) next(); }, 450);
         } else { q.st.wrong.push(i); paint(); }
       };
@@ -338,7 +365,7 @@
     clr.onclick = () => { ctx.clearRect(0, 0, W, H); q.st.img = null; };
     const fin = el('button', 'btn', '写完了'); fin.type = 'button';
     fin.hidden = !!q.st.done;
-    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); };
+    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); $('next').disabled = false; };
     bar.append(clr, fin);
     b.appendChild(bar);
   }

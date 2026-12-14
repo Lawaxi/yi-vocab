@@ -114,3 +114,19 @@ a{color:var(--soft)}
 .wgrid .wp{display:flex;align-items:center;gap:3px}
 .wgrid .wp .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mini{flex:none;background:none;border:0;padding:0 2px;font-size:15px;line-height:1;cursor:pointer}
+
+/* 喇叭图标（Font Awesome）颜色 */
+.spk,.mini,.small-btn .fa-volume-high{color:var(--accent)}
+.spk:hover,.mini:hover{color:#b88a10}
+
+/* 题数 / 无限 开关 */
+.seg{display:flex;justify-content:flex-end;margin:14px 0 2px}
+.mode{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:2px;
+  background:var(--card);border:1px solid var(--line);border-radius:16px}
+.mode .thumb{position:absolute;left:2px;top:2px;bottom:2px;width:calc(50% - 2px);
+  border-radius:14px;background:var(--accent);transition:transform .2s ease}
+.mode.right .thumb{transform:translateX(100%)}
+.mode button{position:relative;z-index:1;background:none;border:0;border-radius:14px;
+  padding:6px 14px;min-width:64px;font-size:15px;color:var(--soft);cursor:pointer;
+  white-space:nowrap;transition:color .2s ease}
+.mode button.on{color:#fff}
