@@ -390,6 +390,45 @@
     else { player.pause(); clearSession(); show('done'); }
   }
 
+  /* ---------- 错题重出 / 半对重出 ---------- */
+  // where='tail'：有限模式放到题目列表末尾；无限模式随机补在随后 5–10 题之内；where='next'：直接放在下一题。
+  // 每一次答错（包括重出的题再答错）都会再重出一份：同一个词、同一种题型、全新的状态；
+  // 同一份题只会触发一次（st.req）。记录都在 st 里，会随进度保存。
+  function requeue(q, where) {
+    if (q.st.req) return;
+    const pos = qs.indexOf(q);
+    if (pos < 0) return;
+    q.st.req = true;
+    const c = { m: q.m, w: q.w, st: {} };
+    if (where === 'next') qs.splice(pos + 1, 0, c);
+    else if (infinite) {
+      const at = pos + 5 + Math.floor(Math.random() * 6);   // 随后第 5～10 题
+      while (qs.length < at) qs.push(randQ());               // 还没生成到那里就先随机生成
+      qs.splice(at, 0, c);
+    } else qs.push(c);
+    updateNav();
+    scheduleSave();
+  }
+  function updateNav() {
+    $('progress').textContent = `${idx + 1} / ${infinite ? '∞' : qs.length}`;
+    $('next').textContent = (!infinite && idx === qs.length - 1) ? '完成' : '下一题';
+  }
+  // 只差一个字母（替换 / 多一个 / 少一个）
+  function oneOff(a, b) {
+    if (a === b) return false;
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    if (la === lb) {
+      let d = 0;
+      for (let i = 0; i < la; i++) if (a[i] !== b[i] && ++d > 1) return false;
+      return d === 1;
+    }
+    const [s, l] = la < lb ? [a, b] : [b, a];
+    let i = 0;
+    while (i < s.length && s[i] === l[i]) i++;
+    return s.slice(i) === l.slice(i + 1);
+  }
+
   function makeOpts(q) {
     const w = q.w;
     const wantYi = q.m === 4;
@@ -397,9 +436,13 @@
     const correct = text(w);
     const seen = new Set([correct]);
     const pool = [];
+    // 错误答案不能为空、不能包含正确答案，也不能被正确答案包含
+    const clash = t => !t || t.includes(correct) || correct.includes(t);
     shuffle(words.slice()).forEach(x => {
+      if (pool.length >= 3) return;
       const t = text(x);
-      if (!seen.has(t) && pool.length < 3) { seen.add(t); pool.push(x); }
+      if (seen.has(t) || clash(t)) return;
+      seen.add(t); pool.push(x);
     });
     const opts = [{ text: correct, ok: true, audio: w.audio, wi: w._i }, ...pool.map(x => ({ text: text(x), ok: false, audio: x.audio, wi: x._i }))];
     return shuffle(opts);
@@ -427,9 +470,8 @@
   function render() {
     player.pause();
     const q = qs[idx];
-    $('progress').textContent = `${idx + 1} / ${infinite ? '∞' : qs.length}`;
+    updateNav();
     $('prev').disabled = idx === 0;
-    $('next').textContent = (!infinite && idx === qs.length - 1) ? '完成' : '下一题';
     $('next').disabled = !q.st.done;
     updateNb();
     const b = $('qbody');
@@ -451,15 +493,18 @@
     b.append(row, res);
     const showRes = () => {
       inp.value = q.st.val; inp.disabled = true; btn.hidden = true;
-      res.className = 'res ' + (q.st.right ? 'ok' : 'bad');
+      res.className = 'res ' + (q.st.right ? 'ok' : q.st.half ? 'half' : 'bad');
       res.textContent = q.st.right ? `正确　${w.pron}　${w.meaning}` : `正确读音：${w.pron}　${w.meaning}`;
     };
     const submit = () => {
       if (q.st.done || !inp.value.trim()) return;
       q.st.done = true; q.st.val = inp.value;
-      q.st.right = norm(inp.value) === norm(w.pron);
+      const a = norm(inp.value), c = norm(w.pron);
+      q.st.right = a === c;
+      q.st.half = !q.st.right && c.length >= 2 && oneOff(a, c);   // 只错一个字母：半对
       showRes();
       $('next').disabled = false;
+      if (!q.st.right) requeue(q, q.st.half ? 'next' : 'tail');
       scheduleSave();
       if (w.audio) play(w.audio);   // 提交后自动读出
     };
@@ -492,7 +537,7 @@
             player.addEventListener('error', fin, { once: true });
             setTimeout(fin, 4000);
           } else setTimeout(go, 450);
-        } else { q.st.wrong.push(i); paint(); scheduleSave(); }
+        } else { q.st.wrong.push(i); paint(); requeue(q, 'tail'); scheduleSave(); }
       };
       box.appendChild(btn);
       return btn;
@@ -518,11 +563,12 @@
   // (3) 给读音写彝语
   function r3(b, q) {
     const w = q.w;
+    const revealed = () => !!(q.st.rev || q.st.done);   // 点过“写完了”（兼容旧进度）
     const holder = el('div');
     b.appendChild(holder);
     const fill = () => {
       holder.innerHTML = '';
-      if (q.st.done) holder.appendChild(titleBox(w, { yi: 1, pron: 1, meaning: 1, hint: 1, spk: 1 }));
+      if (revealed()) holder.appendChild(titleBox(w, { yi: 1, pron: 1, meaning: 1, hint: 1, spk: 1 }));
       else holder.appendChild(titleBox({ ...w, pron: w.pron || w.meaning }, { pron: 1, hint: 1, spk: 1 }));
     };
     fill();
@@ -560,9 +606,30 @@
     const clr = el('button', 'btn ghost', '清除'); clr.type = 'button';
     clr.onclick = () => { ctx.clearRect(0, 0, W, H); q.st.img = null; scheduleSave(); };
     const fin = el('button', 'btn', '写完了'); fin.type = 'button';
-    fin.hidden = !!q.st.done;
-    fin.onclick = () => { q.st.done = true; fin.hidden = true; fill(); $('next').disabled = false; scheduleSave(); };
-    bar.append(clr, fin);
+    const bad = el('button', 'btn ghost', '错误'); bad.type = 'button';
+    const good = el('button', 'btn ghost', '正确'); good.type = 'button';
+    const syncBar = () => {
+      const rv = revealed();
+      fin.hidden = rv;
+      bad.hidden = good.hidden = !rv;
+      bad.disabled = good.disabled = !!q.st.done;
+      bad.classList.toggle('bad', q.st.done && q.st.right === false);
+      good.classList.toggle('ok', q.st.done && q.st.right === true);
+    };
+    fin.onclick = () => { q.st.rev = true; fill(); syncBar(); scheduleSave(); };
+    const judge = ok => {
+      if (q.st.done) return;
+      q.st.done = true; q.st.right = ok;
+      syncBar();
+      $('next').disabled = false;
+      if (ok) setTimeout(() => { if (qs[idx] === q) next(); }, 450);
+      else requeue(q, 'tail');
+      scheduleSave();
+    };
+    bad.onclick = () => judge(false);
+    good.onclick = () => judge(true);
+    bar.append(clr, fin, bad, good);
+    syncBar();
     b.appendChild(bar);
   }
 

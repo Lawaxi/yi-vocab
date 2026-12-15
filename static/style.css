@@ -170,3 +170,9 @@ body.app #done .title{flex:1;justify-content:center}
 
 /* 离线/静态模式：没有后端，隐藏管理、生词本、下载 */
 body.static .admin-link,body.static .nb,body.static #dlCourses{display:none !important}
+
+/* 半对 / 自评按钮 */
+.res.half{background:#f6df8a}
+.btn.ghost.bad{background:var(--bad);border-color:var(--badline)}
+.btn.ghost.ok{background:var(--ok);border-color:var(--okline)}
+.btn.ghost.bad:disabled,.btn.ghost.ok:disabled{opacity:1}
