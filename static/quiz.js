@@ -1,5 +1,14 @@
 (() => {
   const $ = id => document.getElementById(id);
+
+  // 画面固定：iOS 不认 user-scalable=no，所以再拦一次捏合手势；并且不允许选中文字（输入框除外）
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t =>
+    document.addEventListener(t, e => e.preventDefault()));
+  document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener('selectstart', e => {
+    const n = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+    if (!n || !/^(INPUT|TEXTAREA)$/.test(n.tagName)) e.preventDefault();
+  });
   const MODES = {
     1: '写拼音',
     2: '写彝文',

@@ -176,3 +176,8 @@ body.static .admin-link,body.static .nb,body.static #dlCourses{display:none !imp
 .btn.ghost.bad{background:var(--bad);border-color:var(--badline)}
 .btn.ghost.ok{background:var(--ok);border-color:var(--okline)}
 .btn.ghost.bad:disabled,.btn.ghost.ok:disabled{opacity:1}
+
+/* 画面固定：不缩放、不选中文字、不弹长按菜单 */
+html,body.app{touch-action:pan-x pan-y}
+body.app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.app input,body.app textarea{-webkit-user-select:text;user-select:text}
